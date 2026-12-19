@@ -1,4 +1,4 @@
-// The only file that knows twitterapi.io. Everything else sees XPost, so the
+// The only file that knows the X data endpoints. Everything else sees XPost, so the
 // official X API could replace this file without touching the rest.
 import { fetchWithDeadline } from "../operations/fetch";
 
@@ -41,26 +41,31 @@ export class XApiError extends Error {
   }
 }
 
-const BASE = "https://api.twitterapi.io";
+type XKeys = { BLIPBIRD_API_KEY?: string; TWITTERAPI_IO_KEY?: string };
 
-export function createXClient(apiKey: string, fetcher: Fetcher = fetchWithDeadline): XClient {
+export function createXClient(keys: XKeys, fetcher: Fetcher = fetchWithDeadline): XClient {
+  const blipbirdKey = keys.BLIPBIRD_API_KEY?.trim();
+  const apiKey = blipbirdKey || keys.TWITTERAPI_IO_KEY?.trim() || "";
+  if (!apiKey) throw new XApiError("Radar needs BLIPBIRD_API_KEY or TWITTERAPI_IO_KEY", 401);
+  const host = blipbirdKey ? "api.blipbird.com" : "api.twitterapi.io";
+
   async function get(path: string, params: Record<string, string>): Promise<Page> {
-    const res = await fetcher(`${BASE}${path}?${new URLSearchParams(params)}`, { headers: { "X-API-Key": apiKey } });
+    const res = await fetcher(`https://${host}${path}?${new URLSearchParams(params)}`, { redirect: "error", headers: { "X-API-Key": apiKey } });
     const body: any = await res.json().catch(() => null);
     if (!res.ok || body?.status === "error") {
-      throw new XApiError(`twitterapi.io ${path} HTTP ${res.status}: ${body?.msg ?? body?.message ?? "no message"}`, res.status);
+      throw new XApiError(`${host} ${path} HTTP ${res.status}: ${body?.msg ?? body?.message ?? "no message"}`, res.status);
     }
     // An HTML challenge or maintenance page can arrive as a 200. Read as an
     // empty page, it would count as a successful search and let the next
     // run's window start after the posts it missed.
-    if (body === null) throw new XApiError(`twitterapi.io ${path} HTTP ${res.status}: response was not JSON`, res.status);
+    if (body === null) throw new XApiError(`${host} ${path} HTTP ${res.status}: response was not JSON`, res.status);
     // Likewise for a 200 JSON body in some other, unrecognized shape: rawList
     // would silently read it as zero posts, and a search's next run would
     // then start after posts it never actually saw. A genuine empty result
     // still carries `tweets: []` (tests/fixtures/radar/search-empty.json), so
     // this only rejects a body with neither known list key.
     if (!Array.isArray(body?.tweets) && !Array.isArray(body?.replies)) {
-      throw new XApiError(`twitterapi.io ${path} HTTP ${res.status}: response had no post list`, res.status);
+      throw new XApiError(`${host} ${path} HTTP ${res.status}: response had no post list`, res.status);
     }
     const raw = rawList(body);
     return {

@@ -20,7 +20,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.clearAllMocks(
 it("disabled radar admits criteria but touches neither provider credentials nor providers", async () => {
   const fetch = vi.fn(() => { throw new Error("unexpected provider"); }); vi.stubGlobal("fetch", fetch);
   const env = { CANDIDATE_CONFIG: JSON.stringify(CHICAGO_OPERATIONS), INSTANCE_CONFIG: JSON.stringify(base) };
-  for (const key of ["TWITTERAPI_IO_KEY", "ANTHROPIC_API_KEY"]) Object.defineProperty(env, key, {get() {throw new Error("disabled feature read " + key);}});
+  for (const key of ["TWITTERAPI_IO_KEY", "BLIPBIRD_API_KEY", "ANTHROPIC_API_KEY"]) Object.defineProperty(env, key, {get() {throw new Error("disabled feature read " + key);}});
   const step = {do: vi.fn()};
   await expect(new RadarWorkflow({} as any, env as any).run({instanceId: "disabled"} as any, step as any)).resolves.toEqual({skipped: "off"});
   expect(fetch).not.toHaveBeenCalled(); expect(step.do).not.toHaveBeenCalled(); expect(admitRunConfig).toHaveBeenCalledOnce();

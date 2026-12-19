@@ -26,7 +26,8 @@ export type RadarEnv = ConfigBindings & FilterEnv &
     RADAR_MODE: string;
     RADAR_CHANNEL_ID: string;
     RADAR_MONTHLY_BUDGET_USD: string;
-    TWITTERAPI_IO_KEY: string;
+    TWITTERAPI_IO_KEY?: string;
+    BLIPBIRD_API_KEY?: string;
     ANTHROPIC_API_KEY: string;
   };
 
@@ -98,7 +99,7 @@ export class RadarWorkflow extends WorkflowEntrypoint<RadarEnv, {}> {
           // starting it over at the step's full share.
           const recorded = (await store.getRun(db, runId))?.est_cost_usd ?? 0;
           const meter = new Meter(Math.max(0, splitAllowance(plan.allowance).collect - recorded));
-          const client = recordingClient(createXClient(env.TWITTERAPI_IO_KEY), (rawCount) =>
+          const client = recordingClient(createXClient(env), (rawCount) =>
             store.addSpend(db, runId, { posts: rawCount, requests: 1, spent: requestCost(rawCount) }));
           const result = await collect(plan.queries, client, meter, (entry, posts) => store.savePosts(db, runId, posts, entry.id));
           // A search with at least one page has partial budget coverage.
@@ -157,7 +158,7 @@ export class RadarWorkflow extends WorkflowEntrypoint<RadarEnv, {}> {
           // Its own 20% share, but never more than what the whole run has
           // left once collect (and any earlier expand attempt) is counted.
           const meter = new Meter(Math.max(0, Math.min(splitAllowance(plan.allowance).expand, plan.allowance - recorded)));
-          const client = recordingClient(createXClient(env.TWITTERAPI_IO_KEY), (rawCount) =>
+          const client = recordingClient(createXClient(env), (rawCount) =>
             store.addSpend(db, runId, { posts: rawCount, requests: 1, spent: requestCost(rawCount) }));
           const targets = candidates.filter((c) => c.kind !== "hiring" && c.score >= 2).slice(0, 8);
           const { expansions, errors } = await expand(targets, client, meter);
