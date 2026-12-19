@@ -5,7 +5,7 @@ import { configureEnv, type ConfigBindings } from "../config/env";
 import { WorkflowEntrypoint, WorkflowStep, WorkflowEvent } from "cloudflare:workers";
 import type { FilterEnv } from "../filter";
 import { postBlocks, postText, type SlackEnv, type SlackPostEnv } from "../slack";
-import { Meter, monthStart, PAGE_SIZE, requestCost, runAllowance, splitAllowance } from "./budget";
+import { BLIPBIRD_RATES, type ReadKind, Meter, monthStart, PAGE_SIZE, requestCost, runAllowance, splitAllowance } from "./budget";
 import { collect, expand } from "./collect";
 import * as store from "./db";
 import { renderDigest, type ItemMeta } from "./digest-blocks";
@@ -86,7 +86,8 @@ export class RadarWorkflow extends WorkflowEntrypoint<RadarEnv, {}> {
       // collect starts a request only while a full page still fits, so an
       // allowance below one page would fetch nothing and end in a misleading
       // "no search succeeded". It's as good as spent.
-      if (splitAllowance(plan.allowance).collect < requestCost(PAGE_SIZE)) {
+      const rates = env.BLIPBIRD_API_KEY?.trim() ? BLIPBIRD_RATES : undefined;
+      if (splitAllowance(plan.allowance).collect < requestCost(PAGE_SIZE, "search", rates)) {
         return await notice("the monthly data budget is spent, so there's no digest until next month.");
       }
 
@@ -98,9 +99,9 @@ export class RadarWorkflow extends WorkflowEntrypoint<RadarEnv, {}> {
           // this same step), so a retry tops up the meter rather than
           // starting it over at the step's full share.
           const recorded = (await store.getRun(db, runId))?.est_cost_usd ?? 0;
-          const meter = new Meter(Math.max(0, splitAllowance(plan.allowance).collect - recorded));
-          const client = recordingClient(createXClient(env), (rawCount) =>
-            store.addSpend(db, runId, { posts: rawCount, requests: 1, spent: requestCost(rawCount) }));
+          const meter = new Meter(Math.max(0, splitAllowance(plan.allowance).collect - recorded), rates);
+          const client = recordingClient(createXClient(env), (rawCount, kind) =>
+            store.addSpend(db, runId, { posts: rawCount, requests: 1, spent: requestCost(rawCount, kind, rates) }));
           const result = await collect(plan.queries, client, meter, (entry, posts) => store.savePosts(db, runId, posts, entry.id));
           // A search with at least one page has partial budget coverage.
           // Record that coverage without treating it as a Slack warning.
@@ -157,9 +158,9 @@ export class RadarWorkflow extends WorkflowEntrypoint<RadarEnv, {}> {
           const recorded = (await store.getRun(db, runId))?.est_cost_usd ?? 0;
           // Its own 20% share, but never more than what the whole run has
           // left once collect (and any earlier expand attempt) is counted.
-          const meter = new Meter(Math.max(0, Math.min(splitAllowance(plan.allowance).expand, plan.allowance - recorded)));
-          const client = recordingClient(createXClient(env), (rawCount) =>
-            store.addSpend(db, runId, { posts: rawCount, requests: 1, spent: requestCost(rawCount) }));
+          const meter = new Meter(Math.max(0, Math.min(splitAllowance(plan.allowance).expand, plan.allowance - recorded)), rates);
+          const client = recordingClient(createXClient(env), (rawCount, kind) =>
+            store.addSpend(db, runId, { posts: rawCount, requests: 1, spent: requestCost(rawCount, kind, rates) }));
           const targets = candidates.filter((c) => c.kind !== "hiring" && c.score >= 2).slice(0, 8);
           const { expansions, errors } = await expand(targets, client, meter);
           if (errors.length) {
@@ -251,12 +252,12 @@ export class RadarWorkflow extends WorkflowEntrypoint<RadarEnv, {}> {
 // Each completed request is on record before the next one starts, so a step
 // that fails and is retried can't spend unrecorded money or overrun the
 // run's allowance.
-function recordingClient(client: XClient, record: (rawCount: number) => Promise<void>): XClient {
-  const after = async (page: Page) => { await record(page.rawCount); return page; };
+function recordingClient(client: XClient, record: (rawCount: number, kind: ReadKind) => Promise<void>): XClient {
+  const after = (kind: ReadKind) => async (page: Page) => { await record(page.rawCount, kind); return page; };
   return {
-    searchPosts: (query, queryType, cursor) => client.searchPosts(query, queryType, cursor).then(after),
-    getThreadContext: (postId) => client.getThreadContext(postId).then(after),
-    getTopReplies: (postId) => client.getTopReplies(postId).then(after),
+    searchPosts: (query, queryType, cursor) => client.searchPosts(query, queryType, cursor).then(after("search")),
+    getThreadContext: (postId) => client.getThreadContext(postId).then(after("thread")),
+    getTopReplies: (postId) => client.getTopReplies(postId).then(after("replies")),
   };
 }
 

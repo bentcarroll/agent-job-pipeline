@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { missingSecrets } from "../../src/config/secrets";
+import { BLIPBIRD_RATES, Meter, requestCost } from "../../src/radar/budget";
 import { createXClient } from "../../src/radar/x-client";
 
 it("accepts a separate X key only for radar and keeps the other gates", () => {
@@ -37,4 +38,18 @@ it("never retries a discontinued endpoint with another host", async () => {
   await expect(client.searchPosts("AI", "Top")).rejects.toMatchObject({ status: 410 });
   expect(fetcher).toHaveBeenCalledOnce();
   expect(() => createXClient({})).toThrow(/BLIPBIRD_API_KEY/);
+});
+
+it("uses per-endpoint estimates for both full-page admission and returned records", () => {
+  const meter = new Meter(0.005, BLIPBIRD_RATES);
+  expect(meter.canAfford()).toBe(false);
+  expect(meter.canAfford("thread")).toBe(true);
+  meter.record(8, "thread");
+  expect(meter.canAfford("replies")).toBe(true);
+  meter.record(20, "replies");
+  expect(meter.spent).toBeCloseTo(0.005, 8);
+  expect(meter.canAfford("replies")).toBe(false);
+  expect(requestCost(20, "search", BLIPBIRD_RATES)).toBeCloseTo(0.006, 8);
+  expect(requestCost(0, "search", BLIPBIRD_RATES)).toBe(0);
+  expect(requestCost(0)).toBe(0.00015);
 });

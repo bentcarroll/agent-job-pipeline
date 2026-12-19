@@ -4,8 +4,15 @@ export const PRICE_PER_POST_USD = 0.00015;
 export const EXPAND_SHARE = 0.2;
 export const PAGE_SIZE = 20;
 
-export function requestCost(postsReturned: number): number {
-  return Math.max(postsReturned, 1) * PRICE_PER_POST_USD;
+export type ReadKind = "search" | "thread" | "replies";
+type Rates = Record<ReadKind, number>;
+
+// Default USD per returned record, https://blipbird.com/docs/twitterapi-io.
+// Radar asks for Likes on replies/v2. Latest uses the search rate instead.
+export const BLIPBIRD_RATES: Rates = { search: 0.00030, thread: 0.00025, replies: 0.00015 };
+
+export function requestCost(postsReturned: number, kind: ReadKind = "search", rates?: Rates): number {
+  return rates ? postsReturned * rates[kind] : Math.max(postsReturned, 1) * PRICE_PER_POST_USD;
 }
 
 export function monthStart(now: Date): string {
@@ -30,14 +37,14 @@ export class Meter {
   spent = 0;
   posts = 0;
   requests = 0;
-  constructor(readonly limit: number) {}
+  constructor(readonly limit: number, readonly rates?: Rates) {}
 
-  canAfford(): boolean {
-    return this.spent + requestCost(PAGE_SIZE) <= this.limit + 1e-9;
+  canAfford(kind: ReadKind = "search"): boolean {
+    return this.spent + requestCost(PAGE_SIZE, kind, this.rates) <= this.limit + 1e-9;
   }
 
-  record(postsReturned: number): void {
-    this.spent += requestCost(postsReturned);
+  record(postsReturned: number, kind: ReadKind = "search"): void {
+    this.spent += requestCost(postsReturned, kind, this.rates);
     this.posts += postsReturned;
     this.requests += 1;
   }
