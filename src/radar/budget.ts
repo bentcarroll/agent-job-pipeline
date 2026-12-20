@@ -11,8 +11,12 @@ type Rates = Record<ReadKind, number>;
 // Radar asks for Likes on replies/v2. Latest uses the search rate instead.
 export const BLIPBIRD_RATES: Rates = { search: 0.00030, thread: 0.00025, replies: 0.00015 };
 
+// Successful pages have a USD minimum, including empty pages. See https://blipbird.com/pricing.
+const BLIPBIRD_MINIMUM: Rates = { search: 0.00030, thread: 0.00020, replies: 0.00020 };
+
 export function requestCost(postsReturned: number, kind: ReadKind = "search", rates?: Rates): number {
-  return rates ? postsReturned * rates[kind] : Math.max(postsReturned, 1) * PRICE_PER_POST_USD;
+  if (!rates) return Math.max(postsReturned, 1) * PRICE_PER_POST_USD;
+  return Math.max(BLIPBIRD_MINIMUM[kind], postsReturned * rates[kind]);
 }
 
 export function monthStart(now: Date): string {

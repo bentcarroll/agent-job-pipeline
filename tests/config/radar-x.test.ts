@@ -50,6 +50,22 @@ it("uses per-endpoint estimates for both full-page admission and returned record
   expect(meter.spent).toBeCloseTo(0.005, 8);
   expect(meter.canAfford("replies")).toBe(false);
   expect(requestCost(20, "search", BLIPBIRD_RATES)).toBeCloseTo(0.006, 8);
-  expect(requestCost(0, "search", BLIPBIRD_RATES)).toBe(0);
   expect(requestCost(0)).toBe(0.00015);
+});
+
+it("applies each successful page's minimum without inflating the post count", () => {
+  expect(requestCost(0, "search", BLIPBIRD_RATES)).toBe(0.00030);
+  expect(requestCost(0, "thread", BLIPBIRD_RATES)).toBe(0.00020);
+  expect(requestCost(1, "thread", BLIPBIRD_RATES)).toBe(0.00025);
+  expect(requestCost(0, "replies", BLIPBIRD_RATES)).toBe(0.00020);
+  expect(requestCost(1, "replies", BLIPBIRD_RATES)).toBe(0.00020);
+  expect(requestCost(2, "replies", BLIPBIRD_RATES)).toBeCloseTo(0.00030, 8);
+  const meter = new Meter(0.0065, BLIPBIRD_RATES);
+  meter.record(0, "search");
+  expect(meter.canAfford("search")).toBe(true);
+  meter.record(0, "search");
+  expect(meter.canAfford("search")).toBe(false);
+  expect(meter.spent).toBeCloseTo(0.00060, 8);
+  expect(meter.posts).toBe(0);
+  expect(meter.requests).toBe(2);
 });
