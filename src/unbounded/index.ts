@@ -116,7 +116,8 @@ interface Env extends ConfigBindings, FilterEnv, SlackEnv, GmailEnv {
   RADAR_MODE: string;
   RADAR_CHANNEL_ID: string;
   RADAR_MONTHLY_BUDGET_USD: string;
-  TWITTERAPI_IO_KEY: string;
+  TWITTERAPI_IO_KEY?: string;
+  BLIPBIRD_API_KEY?: string;
   ANTHROPIC_API_KEY: string;
 }
 

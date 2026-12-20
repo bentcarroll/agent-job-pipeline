@@ -13,7 +13,11 @@ export type ScheduledWork = keyof typeof SCHEDULED_SECRETS;
 
 export function missingSecrets(env: object, work: ScheduledWork): string[] {
   return SCHEDULED_SECRETS[work].filter(name => {
-    const value = (env as Record<string, unknown>)[name];
+    const values = env as Record<string, unknown>;
+    if (name === "TWITTERAPI_IO_KEY" && typeof values.BLIPBIRD_API_KEY === "string" && values.BLIPBIRD_API_KEY.trim()) {
+      return false;
+    }
+    const value = values[name];
     return typeof value !== "string" || !value.trim();
   });
 }

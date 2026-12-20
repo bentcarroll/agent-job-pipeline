@@ -134,7 +134,7 @@ Add the secrets in the Cloudflare dashboard (Workers & Pages, the Worker, Settin
 | `SLACK_SIGNING_SECRET` | | yes | Slack app, Basic Information, Signing Secret |
 | `TRIGGER_SECRET` | yes | yes | any long random string, for example from `openssl rand -hex 32` in the person's own terminal |
 | `SERPER_API_KEY` | | yes | serper.dev dashboard |
-| `TWITTERAPI_IO_KEY`, `ANTHROPIC_API_KEY` | | radar only | twitterapi.io and the Anthropic Console |
+| `BLIPBIRD_API_KEY` or legacy `TWITTERAPI_IO_KEY`, plus `ANTHROPIC_API_KEY` | | radar only | X data provider and the Anthropic Console |
 
 Test it: in the channel, type `/job` followed by a real posting link. The app answers at once that it saved the request, then posts the posting with its screening result in the channel, usually within three minutes; the model step is the slow part. Scheduled discovery starts at the next discovery time.
 

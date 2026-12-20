@@ -80,20 +80,20 @@ export async function expand(
   const expansions: Expansion[] = [];
   const errors: string[] = [];
   for (const target of targets) {
-    if (!meter.canAfford()) break;
+    if (!meter.canAfford("thread")) break;
     const expansion: Expansion = { postId: target.id, thread: [], replies: [] };
     try {
       const thread = await withRetry(() => client.getThreadContext(target.id), pause);
-      meter.record(thread.rawCount);
+      meter.record(thread.rawCount, "thread");
       const author = target.authorHandle.toLowerCase();
       expansion.thread = thread.posts.filter((p) => p.id !== target.id && p.authorHandle.toLowerCase() === author);
     } catch (e) {
       errors.push(`thread ${target.id}: ${(e as Error).message}`);
     }
-    if (meter.canAfford()) {
+    if (meter.canAfford("replies")) {
       try {
         const replies = await withRetry(() => client.getTopReplies(target.id), pause);
-        meter.record(replies.rawCount);
+        meter.record(replies.rawCount, "replies");
         expansion.replies = replies.posts.filter((p) => p.id !== target.id).slice(0, 20);
       } catch (e) {
         errors.push(`replies ${target.id}: ${(e as Error).message}`);
